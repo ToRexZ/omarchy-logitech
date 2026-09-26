@@ -167,6 +167,36 @@ Panel {
     return barForeground
   }
 
+  // LOCAL CHANGE: as shipped, the glyph and the percentage are packed into
+  // BarIconButton's single OpticalGlyph. That forces both to Style.bar.iconFont
+  // and, with the slot left at one icon width, spills the text into the next
+  // widget. Drawing them as two labels lets the percentage sit a step smaller
+  // and keeps the glyph on the shell's own optical centring.
+  readonly property string barBatteryText: showBatteryText && weakest
+    ? Model.batteryText(weakest.battery) : ""
+  readonly property real barContentSpacing: 6
+
+  // Measured out here so the slot width can be computed without reaching into
+  // the loaded component. The glyph is sized to its *tight* ink width rather
+  // than the 16px icon canvas: canvas slack sits only on the glyph's side of
+  // the row, which would push the visible content off-centre in the slot.
+  TextMetrics {
+    id: barGlyphMetrics
+    font.family: root.fontFamily
+    font.pixelSize: Style.bar.iconFont
+    text: root.barGlyph
+  }
+
+  TextMetrics {
+    id: barBatteryMetrics
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    text: root.barBatteryText
+  }
+
+  readonly property real barGlyphInkWidth: Math.ceil(barGlyphMetrics.tightBoundingRect.width)
+  readonly property real barContentWidth: barGlyphInkWidth + barContentSpacing + barBatteryMetrics.width
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -196,14 +226,55 @@ Panel {
     function status(): string { return JSON.stringify(logitech.devices) }
   }
 
+  Component {
+    id: batteryContent
+
+    // The Loader resizes its root item to the optical canvas, so the row lives
+    // inside this wrapper instead: that way it keeps its natural width and
+    // centres on the canvas centre, which is the centre of the slot.
+    Item {
+      Row {
+        anchors.centerIn: parent
+        spacing: root.barContentSpacing
+
+        // OpticalGlyph rather than a plain Text, so the icon keeps the same
+        // optical centring every other bar glyph gets.
+        OpticalGlyph {
+          width: root.barGlyphInkWidth
+          height: Style.bar.iconCanvas
+          text: root.barGlyph
+          fontFamily: root.fontFamily
+          fontSize: Style.bar.iconFont
+          color: root.barIconColor
+        }
+
+        // Same height as the glyph canvas with the line box centred in it, so
+        // both labels get the identical vertical treatment.
+        Text {
+          text: root.barBatteryText
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          color: root.barIconColor
+          renderType: Text.NativeRendering
+          height: Style.bar.iconCanvas
+          verticalAlignment: Text.AlignVCenter
+        }
+      }
+    }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    // Glyph and percentage share one label so the bar lays it out as a single
-    // widget, the way the stock battery indicator does.
-    text: root.barGlyph + (root.showBatteryText && root.weakest
-      ? " " + Model.batteryText(root.weakest.battery) : "")
+    text: root.barGlyph
+    iconComponent: root.barBatteryText !== "" && !vertical ? batteryContent : null
+    // Pad the content by the same amount a stock icon widget pads its canvas —
+    // (iconSlot - iconCanvas), split evenly — so the whitespace either side of
+    // the widget matches its neighbours.
+    slotSize: root.barBatteryText !== "" && !vertical
+      ? Math.ceil(root.barContentWidth + (Style.bar.iconSlot - Style.bar.iconCanvas))
+      : Style.bar.iconSlot
     foreground: root.barIconColor
     active: root.opened
     dimmed: !logitech.connected || root.devices.length === 0
