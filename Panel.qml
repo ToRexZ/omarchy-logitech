@@ -267,8 +267,13 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.barGlyph
-    iconComponent: root.barBatteryText !== "" && !vertical ? batteryContent : null
+    // Omarchy 4.5 scales any iconComponent until its longest side is the 12px
+    // bar icon size, which squashed this glyph-plus-percentage row to a speck.
+    // The row is drawn as a plain child instead (the Loader below), so it keeps
+    // its natural size; the glyph-only case still goes through `text`.
+    readonly property bool showsBatteryRow: root.barBatteryText !== "" && !vertical
+    text: showsBatteryRow ? "" : root.barGlyph
+    hasVisualContent: showsBatteryRow || text !== ""
     // Pad the content by the same amount a stock icon widget pads its canvas —
     // (iconSlot - iconCanvas), split evenly — so the whitespace either side of
     // the widget matches its neighbours.
@@ -279,6 +284,13 @@ Panel {
     active: root.opened
     dimmed: !logitech.connected || root.devices.length === 0
     tooltipText: Model.barTooltip(root.devices, logitech.connected, logitech.lastError)
+
+    Loader {
+      active: button.showsBatteryRow
+      anchors.centerIn: parent
+      scale: button.pressScale
+      sourceComponent: batteryContent
+    }
 
     onPressed: function (mouseButton) {
       if (mouseButton === Qt.RightButton) { logitech.matchTheme(); return }
